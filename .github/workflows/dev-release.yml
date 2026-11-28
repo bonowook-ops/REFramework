@@ -49,6 +49,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # MSVC 14.52 runs out of memory (C1060) on src/mods/bindings/ImGui.cpp; give it a bigger pagefile.
+      - name: Enlarge pagefile
+        uses: al-cheb/configure-pagefile-action@v1.4
+        with:
+          minimum-size: 16GB
+          maximum-size: 32GB
+          disk-root: "D:"
+
       - name: Fetch submodules
         shell: bash
         env:
@@ -84,7 +92,12 @@ jobs:
           LEIASR=OFF
           if [ -f dependencies/SR-lib/CMakeLists.txt ]; then LEIASR=ON; fi
           echo "REF_LEIASR=$LEIASR"
-          cmake -S "${{github.workspace}}" -B "${{github.workspace}}/build" -G "Visual Studio 18 2026" -A x64 -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DDEVELOPER_MODE=ON -DREF_LEIASR=$LEIASR "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+          # Prefer the MSVC 14.51 toolset (last known good) when the runner still has it.
+          TOOLSET=""
+          ls "/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC" || true
+          if ls -d "/c/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC"/14.51.* >/dev/null 2>&1; then TOOLSET="-T version=14.51"; fi
+          echo "TOOLSET=$TOOLSET"
+          cmake -S "${{github.workspace}}" -B "${{github.workspace}}/build" -G "Visual Studio 18 2026" -A x64 $TOOLSET -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DDEVELOPER_MODE=ON -DREF_LEIASR=$LEIASR "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
       - name: Build
         run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target REFramework -- /p:CL_MPCount=2
