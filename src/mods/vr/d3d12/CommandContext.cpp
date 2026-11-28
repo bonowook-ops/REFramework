@@ -97,6 +97,13 @@ void CommandContext::wait(uint32_t ms) {
 void CommandContext::copy(ID3D12Resource* src, ID3D12Resource* dst, D3D12_RESOURCE_STATES src_state, D3D12_RESOURCE_STATES dst_state) {
     std::scoped_lock _{this->mtx};
 
+    // Between reset() and the next setup() (e.g. the engine resizing the swapchain mid-frame) the
+    // command list is gone; callers on other threads (the overlay-hook AFW snapshot) can still get
+    // here. Skip this frame's work instead of dereferencing a null command list.
+    if (this->cmd_list == nullptr || this->cmd_allocator == nullptr) {
+        return;
+    }
+
     if (src == nullptr || dst == nullptr) {
         spdlog::error("[VR] nullptr passed to copy");
         return;
@@ -145,6 +152,13 @@ void CommandContext::copy(ID3D12Resource* src, ID3D12Resource* dst, D3D12_RESOUR
 
 void CommandContext::copy_region(ID3D12Resource* src, ID3D12Resource* dst, D3D12_BOX* src_box, D3D12_RESOURCE_STATES src_state, D3D12_RESOURCE_STATES dst_state) {
     std::scoped_lock _{this->mtx};
+
+    // Between reset() and the next setup() (e.g. the engine resizing the swapchain mid-frame) the
+    // command list is gone; callers on other threads (the overlay-hook AFW snapshot) can still get
+    // here. Skip this frame's work instead of dereferencing a null command list.
+    if (this->cmd_list == nullptr || this->cmd_allocator == nullptr) {
+        return;
+    }
 
     if (src == nullptr || dst == nullptr) {
         spdlog::error("[VR] nullptr passed to copy_region");
@@ -205,6 +219,13 @@ void CommandContext::copy_region(ID3D12Resource* src, ID3D12Resource* dst, D3D12
 void CommandContext::clear_rtv(ID3D12Resource* dst, D3D12_CPU_DESCRIPTOR_HANDLE rtv, const float* color, D3D12_RESOURCE_STATES dst_state) {
     std::scoped_lock _{this->mtx};
 
+    // Between reset() and the next setup() (e.g. the engine resizing the swapchain mid-frame) the
+    // command list is gone; callers on other threads (the overlay-hook AFW snapshot) can still get
+    // here. Skip this frame's work instead of dereferencing a null command list.
+    if (this->cmd_list == nullptr || this->cmd_allocator == nullptr) {
+        return;
+    }
+
     if (dst == nullptr) {
         spdlog::error("[VR] nullptr passed to clear_rtv");
         return;
@@ -250,6 +271,13 @@ void CommandContext::clear_rtv(d3d12::TextureContext& tex, const float* color, D
 
 void CommandContext::execute() {
     std::scoped_lock _{this->mtx};
+
+    // Between reset() and the next setup() (e.g. the engine resizing the swapchain mid-frame) the
+    // command list is gone; callers on other threads (the overlay-hook AFW snapshot) can still get
+    // here. Skip this frame's work instead of dereferencing a null command list.
+    if (this->cmd_list == nullptr || this->cmd_allocator == nullptr) {
+        return;
+    }
     
     if (this->has_commands) {
         if (FAILED(this->cmd_list->Close())) {

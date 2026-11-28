@@ -744,11 +744,18 @@ void D3D12Component::afw_snapshot_depth_mv(VR* vr, ID3D12Resource* live_depth, I
     // PREVIOUS frame's GPU work. (NOTE: this whole fallback is superseded by the NGX harvest and
     // skipped while NGX inputs are fresh.)
     auto& copier = m_generic_copiers[1 % m_generic_copiers.size()];
+    auto& copier2 = m_generic_copiers[2 % m_generic_copiers.size()];
+
+    // The copiers are torn down on a device reset (swapchain resize, e.g. when the game switches
+    // to gamepad input) and rebuilt on the next frame; this runs from the overlay hook in between.
+    if (copier.cmd_list == nullptr || copier2.cmd_list == nullptr) {
+        return;
+    }
+
     copier.wait(INFINITE);
     copier.copy_region(live_depth, m_afw_depth_local.Get(), nullptr,
         D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_COMMON);
     copier.execute();
-    auto& copier2 = m_generic_copiers[2 % m_generic_copiers.size()];
     copier2.wait(INFINITE);
     copier2.copy(live_mv, m_afw_mv_local.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COMMON);
