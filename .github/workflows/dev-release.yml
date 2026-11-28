@@ -87,7 +87,7 @@ jobs:
           cmake -S "${{github.workspace}}" -B "${{github.workspace}}/build" -G "Visual Studio 18 2026" -A x64 -DCMAKE_BUILD_TYPE=${{env.BUILD_TYPE}} -DDEVELOPER_MODE=ON -DREF_LEIASR=$LEIASR "-DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 
       - name: Build
-        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target REFramework
+        run: cmake --build ${{github.workspace}}/build --config ${{env.BUILD_TYPE}} --target REFramework -- /p:CL_MPCount=2
 
       # Flat3D's AFW needs PureDark's PDAFWPlugin.dll sitting next to the game exe. Without it
       # Flat3DAFW::init bails, and because is_using_flat3d_afw() gates them, the AFW warp, the
