@@ -1,3 +1,4 @@
+#include <cmath>
 #include <openvr.h>
 #include <utility/ScopeGuard.hpp>
 #include <utility/Profiler.hpp>
@@ -426,6 +427,20 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         Flat3DOutputWindow::get().set_focus_spoof(vr->m_flat3d_output_window_focus_spoof->value());
         Flat3DOutputWindow::get().set_keyboard_handoff(vr->m_flat3d_output_window_keyboard_handoff->value());
         m_flat3d_compose.set_output_window(vr->m_flat3d_output_window->value(), vr->m_flat3d_output_window_monitor->value());
+        {
+            // Katanga: per-eye size = the engine's own render region of the eye texture (after
+            // the optional 16:9 crop), so the shared texture is 2 x that, pixel for pixel.
+            const auto katanga = vr->m_flat3d_output_mode->value() == VR::FLAT3D_KATANGA;
+            uint32_t kw = 0;
+            uint32_t kh = 0;
+
+            if (katanga && params.eye_size[0] > 0 && params.eye_size[1] > 0) {
+                kw = (uint32_t)std::lround((double)params.eye_size[0] * params.content_frac_u * params.crop_frac_u);
+                kh = (uint32_t)std::lround((double)params.eye_size[1] * params.content_frac_v);
+            }
+
+            m_flat3d_compose.set_katanga(katanga, kw, kh);
+        }
         m_flat3d_compose.render(m_openvr.get_left(), m_openvr.get_right(), m_flat3d_pre_left_cache, m_flat3d_pre_right_cache, backbuffer.Get(), backbuffer_index, params, swap_desc.OutputWindow, m_flat3d_afw_ui_tex, m_flat3d_afw_ui_depth_tex);
 
         // Consumed this frame's draw-time fills; next frame must re-fill.
@@ -1818,6 +1833,7 @@ Flat3DCompose::RepackParams D3D12Component::build_flat3d_params(VR* vr, uint32_t
     case VR::FLAT3D_ANAGLYPH_BLUE_AMBER: params.mode = Flat3DCompose::MODE_ANA_BLUE_AMBER; break;
     case VR::FLAT3D_DEBUG_LEFT_ONLY: params.mode = Flat3DCompose::MODE_DEBUG_LEFT; break;
     case VR::FLAT3D_DEBUG_RIGHT_ONLY: params.mode = Flat3DCompose::MODE_DEBUG_RIGHT; break;
+    case VR::FLAT3D_KATANGA: params.mode = Flat3DCompose::MODE_SBS; break; // SbS into the Katanga texture
     default: params.mode = Flat3DCompose::MODE_SBS; break;
     }
 

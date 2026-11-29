@@ -7,6 +7,7 @@
 
 #include "Flat3DCompose.hpp"
 #include "Flat3DOutputWindow.hpp"
+#include "Flat3DKatanga.hpp"
 
 namespace vrmod {
 // One fullscreen compose shader for every flatscreen 3D output mode. The
@@ -417,6 +418,7 @@ void Flat3DCompose::reset() {
 
     m_leia_intermediate.reset();
     m_leia.destroy_weaver(); // the SRContext itself survives for the process lifetime
+    Flat3DKatanga::get().reset();
 
     m_last_eye_textures.fill(nullptr);
     m_last_rtv_textures.fill(nullptr);
@@ -641,7 +643,15 @@ void Flat3DCompose::render(d3d12::TextureContext& left, d3d12::TextureContext& r
         barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
         cmd_list->ResourceBarrier(1, &barrier);
 
-        record_compose(cmd_list, rtv, width, height, params);
+        // Katanga: the stereo pair leaves through the shared texture below; the game window only
+        // shows a plain (mono) preview of the left eye so it stays usable without the consumer.
+        auto bb_params = params;
+
+        if (m_katanga_enabled) {
+            bb_params.mode = MODE_DEBUG_LEFT;
+        }
+
+        record_compose(cmd_list, rtv, width, height, bb_params);
 
         barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
         barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
@@ -684,8 +694,44 @@ void Flat3DCompose::render(d3d12::TextureContext& left, d3d12::TextureContext& r
         Flat3DOutputWindow::get().hide();
     }
 
+    // Katanga: record the SbS compose once more into the shared texture, 2 x eye width so each
+    // eye keeps its full size. Katanga layout is RIGHT eye on the LEFT half, hence the flipped
+    // eye_swap (the user's own Swap Eyes setting still applies on top).
+    auto publish_katanga = false;
+
+    if (m_katanga_enabled && params.mode == MODE_SBS && m_katanga_eye_width != 0 && m_katanga_eye_height != 0) {
+        auto& katanga = Flat3DKatanga::get();
+        const auto kw = m_katanga_eye_width * 2;
+        const auto kh = m_katanga_eye_height;
+
+        if (katanga.begin_frame(device, hook->get_command_queue(), kw, kh, m_output_format)) {
+            auto k_params = params;
+            k_params.out_size[0] = (int32_t)kw;
+            k_params.out_size[1] = (int32_t)kh;
+            k_params.eye_swap = params.eye_swap != 0 ? 0 : 1;
+
+            barrier.Transition.pResource = katanga.target();
+            barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_COMMON;
+            barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+            cmd_list->ResourceBarrier(1, &barrier);
+
+            record_compose(cmd_list, katanga.rtv(), kw, kh, k_params);
+
+            // Back to COMMON: the D3D11 side reads it next.
+            barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+            barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COMMON;
+            cmd_list->ResourceBarrier(1, &barrier);
+
+            publish_katanga = true;
+        }
+    }
+
     commands.has_commands = true;
     commands.execute();
+
+    if (publish_katanga) {
+        Flat3DKatanga::get().publish(hook->get_command_queue());
+    }
 
     // Present only after the compose is submitted, so the window never shows a half-written frame.
     if (present_output_window) {

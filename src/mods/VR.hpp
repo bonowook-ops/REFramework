@@ -60,6 +60,7 @@ public:
         FLAT3D_ANAGLYPH_BLUE_AMBER,
         FLAT3D_DEBUG_LEFT_ONLY,
         FLAT3D_DEBUG_RIGHT_ONLY,
+        FLAT3D_KATANGA, // full SbS through the Katanga shared texture (Vision Restoration etc.)
     };
 
 public:
@@ -793,7 +794,8 @@ public:
             "Anaglyph Green-Magenta (Dubois)",
             "Anaglyph Blue-Amber",
             "Debug: Left Eye Only",
-            "Debug: Right Eye Only"
+            "Debug: Right Eye Only",
+            "Katanga (Vision Restoration)"
         }, FLAT3D_SBS)
     };
     const ModToggle::Ptr m_flat3d_eye_swap{ ModToggle::create(generate_name("Flat3D_EyeSwap"), false) };

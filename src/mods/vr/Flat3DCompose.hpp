@@ -111,6 +111,15 @@ public:
         m_output_window_monitor = monitor_index;
     }
 
+    // Katanga output (Vision Restoration etc.): the game window shows a mono preview and the full
+    // side-by-side pair (each eye at its own full size) goes out through Flat3DKatanga. Set every
+    // frame with the per-eye content size; params.mode must be MODE_SBS.
+    void set_katanga(bool enabled, uint32_t eye_width, uint32_t eye_height) {
+        m_katanga_enabled = enabled;
+        m_katanga_eye_width = eye_width;
+        m_katanga_eye_height = eye_height;
+    }
+
 private:
     void update_srvs(ID3D12Device* device, ID3D12Resource* left, ID3D12Resource* right, ID3D12Resource* pre_left, ID3D12Resource* pre_right);
     D3D12_CPU_DESCRIPTOR_HANDLE update_rtv(ID3D12Device* device, ID3D12Resource* backbuffer, uint32_t index);
@@ -129,6 +138,10 @@ private:
 
     bool m_output_window_enabled{false};
     int m_output_window_monitor{0};
+
+    bool m_katanga_enabled{false};
+    uint32_t m_katanga_eye_width{0};
+    uint32_t m_katanga_eye_height{0};
 
     std::array<d3d12::CommandContext, 3> m_commands{};
 
