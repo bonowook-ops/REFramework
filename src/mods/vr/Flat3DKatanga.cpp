@@ -25,7 +25,25 @@ DXGI_FORMAT view_format_for(DXGI_FORMAT fmt) {
     }
 }
 
-// Fullscreen triangle; copies the shared SbS image into the BGRA8 Katanga texture and forces
+// Katanga texture format for a source view format: keep 10-bit (HDR10) and FP16 (scRGB),
+// everything else goes to BGRA8, which every Katanga consumer accepts.
+DXGI_FORMAT out_format_for(DXGI_FORMAT view_fmt) {
+    switch (view_fmt) {
+    case DXGI_FORMAT_R10G10B10A2_UNORM: return DXGI_FORMAT_R10G10B10A2_UNORM;
+    case DXGI_FORMAT_R16G16B16A16_FLOAT: return DXGI_FORMAT_R16G16B16A16_FLOAT;
+    default: return DXGI_FORMAT_B8G8R8A8_UNORM;
+    }
+}
+
+const char* format_name(DXGI_FORMAT fmt) {
+    switch (fmt) {
+    case DXGI_FORMAT_R10G10B10A2_UNORM: return "RGB10A2 (HDR10)";
+    case DXGI_FORMAT_R16G16B16A16_FLOAT: return "RGBA16F (scRGB)";
+    default: return "BGRA8";
+    }
+}
+
+// Fullscreen triangle; copies the shared SbS image into the Katanga texture and forces
 // alpha to 1 (consumers expect an opaque image; the source may be 10-bit / BGRX).
 const char g_katanga_hlsl[] = R"(
 struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
@@ -366,13 +384,16 @@ bool Flat3DKatanga::recreate(ID3D12Device* device, uint32_t width, uint32_t heig
         return done(false);
     }
 
-    // 3. The texture consumers actually open: BGRA8 with a legacy KMT shared handle.
+    // 3. The texture consumers actually open, with a legacy KMT shared handle. It keeps the game's
+    // HDR encoding: R10G10B10A2 for an HDR10 (PQ) backbuffer, FP16 for scRGB, BGRA8 otherwise.
+    // Vision Restoration reads 10-bit as HDR10 and FP16 as linear HDR; 8-bit stays SDR.
+    const auto out_format = out_format_for(view_format_for(format));
     D3D11_TEXTURE2D_DESC td{};
     td.Width = width;
     td.Height = height;
     td.MipLevels = 1;
     td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    td.Format = out_format;
     td.SampleDesc.Count = 1;
     td.Usage = D3D11_USAGE_DEFAULT;
     td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
@@ -403,8 +424,8 @@ bool Flat3DKatanga::recreate(ID3D12Device* device, uint32_t width, uint32_t heig
     m_height = height;
     m_format = format;
 
-    spdlog::info("[Flat3D][Katanga] shared texture published {}x{} (eye {}x{}) BGRA8 handle=0x{:x}",
-        width, height, width / 2, height, (uint32_t)(uintptr_t)m_out_handle);
+    spdlog::info("[Flat3D][Katanga] shared texture published {}x{} (eye {}x{}) {} handle=0x{:x}",
+        width, height, width / 2, height, format_name(out_format), (uint32_t)(uintptr_t)m_out_handle);
 
     return done(true);
 }

@@ -443,6 +443,11 @@ HookManager::PreHookResult VR::pre_set_hdr_mode(std::vector<uintptr_t>& args, st
         return HookManager::PreHookResult::CALL_ORIGINAL;
     }
 
+    // Flat3D Katanga keeps the game's HDR (see disable_bad_effects).
+    if (VR::get()->is_using_flat3d() && VR::get()->m_flat3d_output_mode->value() == VR::FLAT3D_KATANGA) {
+        return HookManager::PreHookResult::CALL_ORIGINAL;
+    }
+
     if (args.size() >= 2) {
         args[1] = 0;
     }
@@ -2880,7 +2885,11 @@ void VR::disable_bad_effects() {
         }
     }
 
-    if (get_hdrmode_method != nullptr && set_hdrmode_method != nullptr) {
+    // Flat3D Katanga hands the game's own backbuffer format (HDR10 / scRGB included) to an
+    // HDR-capable consumer such as Vision Restoration, so the game's HDR must survive there.
+    const auto keep_game_hdr = is_using_flat3d() && m_flat3d_output_mode->value() == FLAT3D_KATANGA;
+
+    if (!keep_game_hdr && get_hdrmode_method != nullptr && set_hdrmode_method != nullptr) {
         // static
         const auto is_hdr_enabled = get_hdrmode_method->call<bool>(context);
 
@@ -2896,7 +2905,7 @@ void VR::disable_bad_effects() {
         }
     }
 
-    if (get_colorspace_method != nullptr && set_colorspace_method != nullptr) {
+    if (!keep_game_hdr && get_colorspace_method != nullptr && set_colorspace_method != nullptr) {
         const auto is_hdr_enabled = get_colorspace_method->call<via::render::ColorSpace>(context, render_config) == via::render::ColorSpace::HDR10;
 
         if (is_hdr_enabled) {
